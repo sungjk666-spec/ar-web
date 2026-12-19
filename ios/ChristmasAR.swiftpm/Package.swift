@@ -15,10 +15,10 @@ let package = Package(
             targets: ["AppModule"],
             bundleIdentifier: "com.sungjk666.ChristmasAR",
             teamIdentifier: "",
-            displayVersion: "1.0",
-            bundleVersion: "1",
+            displayVersion: "2.0",
+            bundleVersion: "2",
             appIcon: .placeholder(icon: .gift),
-            accentColor: .presetColor(.red),
+            accentColor: .presetColor(.pink),
             supportedDeviceFamilies: [
                 .phone
             ],
@@ -26,7 +26,8 @@ let package = Package(
                 .portrait
             ],
             capabilities: [
-                .camera(purposeString: "用相机把圣诞装饰放进你的房间，并识别你的手")
+                .camera(purposeString: "用相机把圣诞装饰放进你的房间，并识别你的手"),
+                .photoLibraryAdd(purposeString: "把你拍的 AR 照片存到相册")
             ]
         )
     ],

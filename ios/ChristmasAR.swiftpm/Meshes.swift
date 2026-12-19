@@ -83,6 +83,102 @@ enum Meshes {
         return build("tube", pos, nor, uv, idx)
     }
 
+
+    /// 鼓鼓的“抱枕”形状：给一条逆时针的轮廓，前后都鼓起来（爱心、圆角星星）
+    static func puffy(_ outline: [SIMD2<Float>], depth: Float, rings: Int = 7) -> MeshResource {
+        var pos: [SIMD3<Float>] = [], uv: [SIMD2<Float>] = [], idx: [UInt32] = []
+        let m = outline.count
+        var lo = SIMD2<Float>(repeating: .infinity), hi = SIMD2<Float>(repeating: -.infinity)
+        for p in outline { lo = simd_min(lo, p); hi = simd_max(hi, p) }
+        for side in [Float(1), -1] {
+            let base = UInt32(pos.count)
+            for k in 0...rings {
+                let s = Float(k) / Float(rings)
+                let scale = 1 - s
+                let z = depth * sqrt(max(0, 1 - scale * scale)) * side
+                for i in 0..<m {
+                    let p = outline[i] * max(scale, 0.001)
+                    pos.append([p.x, p.y, z])
+                    uv.append((outline[i] - lo) / simd_max(hi - lo, SIMD2<Float>(repeating: 1e-4)))
+                }
+            }
+            for k in 0..<rings {
+                for i in 0..<m {
+                    let i2 = (i + 1) % m
+                    let a = base + UInt32(k * m + i), b = base + UInt32(k * m + i2)
+                    let c = base + UInt32((k + 1) * m + i), d = base + UInt32((k + 1) * m + i2)
+                    if side > 0 { idx += [a, b, d, a, d, c] } else { idx += [a, d, b, a, c, d] }
+                }
+            }
+        }
+        return buildSmooth("puffy", pos, uv, idx)
+    }
+
+    static func heartOutline(_ size: Float, n: Int = 64) -> [SIMD2<Float>] {
+        (0..<n).map { i in
+            let t = Float(i) / Float(n) * 2 * .pi
+            let x = -16 * pow(sin(t), 3)
+            let y = 13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t) + 2.5
+            return SIMD2<Float>(x, y) * (size / 34)
+        }
+    }
+
+    static func starOutline(_ outer: Float, inner: Float, points: Int = 5, perArm: Int = 6) -> [SIMD2<Float>] {
+        // 圆角星：外角和内角之间用平滑插值
+        var out: [SIMD2<Float>] = []
+        let total = points * 2 * perArm
+        for i in 0..<total {
+            let a = Float.pi / 2 + Float(i) / Float(total) * 2 * .pi
+            let ph = Float(i) / Float(perArm * 2) * 2 * .pi   // 每个尖角一个周期
+            let k = 0.5 + 0.5 * cos(ph)                         // 1 = 尖，0 = 凹
+            let r = inner + (outer - inner) * pow(k, 1.6)
+            out.append([cos(a) * r, sin(a) * r])
+        }
+        return out
+    }
+
+    static func heart(_ size: Float, depth: Float? = nil) -> MeshResource { puffy(heartOutline(size), depth: depth ?? size * 0.22) }
+    static func star(_ size: Float, depth: Float? = nil) -> MeshResource { puffy(starOutline(size / 2, inner: size * 0.22), depth: depth ?? size * 0.16) }
+
+    /// 很多小球合成一个网格（珍珠串、雪粒），比一颗颗单独的物体快得多
+    static func sphereCloud(_ centers: [SIMD3<Float>], radius: Float, seg: Int = 8) -> MeshResource {
+        var pos: [SIMD3<Float>] = [], nor: [SIMD3<Float>] = [], uv: [SIMD2<Float>] = [], idx: [UInt32] = []
+        let rings = seg, sectors = seg * 2
+        for c in centers {
+            let base = UInt32(pos.count)
+            for r in 0...rings {
+                let phi = Float(r) / Float(rings) * .pi
+                for s in 0...sectors {
+                    let th = Float(s) / Float(sectors) * 2 * .pi
+                    let n = SIMD3<Float>(sin(phi) * cos(th), cos(phi), sin(phi) * sin(th))
+                    pos.append(c + n * radius); nor.append(n)
+                    uv.append([Float(s) / Float(sectors), Float(r) / Float(rings)])
+                }
+            }
+            let row = UInt32(sectors + 1)
+            for r in 0..<rings {
+                for s in 0..<sectors {
+                    let a = base + UInt32(r) * row + UInt32(s), b = a + 1, cc = a + row, d = cc + 1
+                    idx += [a, b, cc, b, d, cc]
+                }
+            }
+        }
+        return build("cloud", pos, nor, uv, idx)
+    }
+
+    private static func buildSmooth(_ name: String, _ p: [SIMD3<Float>], _ uv: [SIMD2<Float>], _ idx: [UInt32]) -> MeshResource {
+        var n = [SIMD3<Float>](repeating: .zero, count: p.count)
+        var i = 0
+        while i + 2 < idx.count {
+            let a = Int(idx[i]), b = Int(idx[i + 1]), c = Int(idx[i + 2])
+            let f = simd_cross(p[b] - p[a], p[c] - p[a])
+            n[a] += f; n[b] += f; n[c] += f
+            i += 3
+        }
+        let nn = n.map { simd_length($0) > 1e-12 ? simd_normalize($0) : SIMD3<Float>(0, 0, 1) }
+        return build(name, p, nn, uv, idx)
+    }
+
     private static func build(_ name: String, _ p: [SIMD3<Float>], _ n: [SIMD3<Float>], _ uv: [SIMD2<Float>], _ idx: [UInt32]) -> MeshResource {
         var d = MeshDescriptor(name: name)
         d.positions = MeshBuffers.Positions(p)
@@ -177,6 +273,38 @@ enum Mat {
             c.strokePath()
         }
     }
+}
+
+
+// 粉嫩可爱的配色
+enum Pastel {
+    static func c(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> UIColor { UIColor(red: r, green: g, blue: b, alpha: 1) }
+    static let pink = c(1.0, 0.71, 0.79)
+    static let rose = c(0.95, 0.42, 0.58)
+    static let berry = c(0.86, 0.22, 0.42)
+    static let cream = c(1.0, 0.96, 0.9)
+    static let mint = c(0.62, 0.88, 0.78)
+    static let sage = c(0.45, 0.74, 0.6)
+    static let lavender = c(0.79, 0.71, 0.96)
+    static let butter = c(1.0, 0.88, 0.55)
+    static let sky = c(0.68, 0.84, 1.0)
+    static let peach = c(1.0, 0.78, 0.64)
+    static let caramel = c(0.86, 0.62, 0.42)
+    static let cocoa = c(0.45, 0.27, 0.18)
+    static let navy = c(0.22, 0.26, 0.4)
+    static let ink = c(0.08, 0.06, 0.08)
+
+    /// 软软的“毛绒/黏土”质感
+    static func soft(_ col: UIColor) -> PhysicallyBasedMaterial { Mat.pbr(col, rough: 0.72, clear: 0.15) }
+    /// 亮亮的“糖果/搪胶”质感
+    static func glossy(_ col: UIColor) -> PhysicallyBasedMaterial { Mat.pbr(col, rough: 0.22, clear: 1) }
+    /// 珍珠
+    static let pearl: PhysicallyBasedMaterial = { var m = Mat.pbr(Pastel.c(0.98, 0.95, 0.96), rough: 0.12, metal: 0.25, clear: 1); return m }()
+    static let rosegold = Mat.pbr(Pastel.c(0.95, 0.72, 0.62), rough: 0.18, metal: 1, clear: 0.6)
+    static let gold = Mat.pbr(Pastel.c(1.0, 0.8, 0.45), rough: 0.16, metal: 1, clear: 0.6)
+    static let eye = Mat.pbr(ink, rough: 0.08, clear: 1)
+    static let shine = Mat.glow(.white, 1.2)
+    static let blush: PhysicallyBasedMaterial = { var m = Mat.pbr(Pastel.c(1, 0.55, 0.65), rough: 0.9); m.blending = .transparent(opacity: 0.75); return m }()
 }
 
 extension Entity {

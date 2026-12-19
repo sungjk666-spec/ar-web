@@ -4,14 +4,25 @@ import AVFoundation
 final class BellSound {
     private var players: [AVAudioPlayer] = []
     private let data: Data
+    private let popData: Data
+    private let sparkleData: Data
 
     init() {
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
         data = BellSound.makeWav()
+        popData = BellSound.makePop()
+        sparkleData = BellSound.makeSparkle()
     }
 
-    func ring(rate: Float = 1, volume: Float = 0.8) {
+    /// 可爱的“啵”一声
+    func pop(rate: Float = 1, volume: Float = 0.5) { play(popData, rate: rate, volume: volume) }
+    /// 亮晶晶的叮铃声
+    func sparkle(rate: Float = 1, volume: Float = 0.4) { play(sparkleData, rate: rate, volume: volume) }
+
+    func ring(rate: Float = 1, volume: Float = 0.8) { play(data, rate: rate, volume: volume) }
+
+    private func play(_ data: Data, rate: Float, volume: Float) {
         guard let p = try? AVAudioPlayer(data: data) else { return }
         p.enableRate = true
         p.rate = min(max(rate, 0.5), 2)
@@ -33,6 +44,41 @@ final class BellSound {
             let attack = min(1, t / 0.003)
             samples[i] = Int16(max(-1, min(1, v * 0.35 * attack)) * 32767)
         }
+        return wav(samples, sr: sr)
+    }
+
+    private static func makePop() -> Data {
+        let sr = 44100, n = Int(Double(sr) * 0.18)
+        var samples = [Int16](repeating: 0, count: n)
+        var phase = 0.0
+        for i in 0..<n {
+            let t = Double(i) / Double(sr)
+            let f = 380 + 900 * (1 - exp(-t / 0.03))
+            phase += 2 * .pi * f / Double(sr)
+            let env = min(1, t / 0.004) * exp(-t / 0.045)
+            samples[i] = Int16(sin(phase) * env * 0.5 * 32767)
+        }
+        return wav(samples, sr: sr)
+    }
+
+    private static func makeSparkle() -> Data {
+        let sr = 44100, n = Int(Double(sr) * 1.0)
+        let notes: [Double] = [2093, 2637, 3136, 4186]
+        var samples = [Int16](repeating: 0, count: n)
+        for i in 0..<n {
+            let t = Double(i) / Double(sr)
+            var v = 0.0
+            for (k, f) in notes.enumerated() {
+                let t0 = t - Double(k) * 0.06
+                if t0 > 0 { v += exp(-t0 / 0.25) * sin(2 * .pi * f * t0) * min(1, t0 / 0.002) }
+            }
+            samples[i] = Int16(max(-1, min(1, v * 0.22)) * 32767)
+        }
+        return wav(samples, sr: sr)
+    }
+
+    private static func wav(_ samples: [Int16], sr: Int) -> Data {
+        let n = samples.count
         var d = Data()
         func u32(_ x: UInt32) { var v = x.littleEndian; d.append(Data(bytes: &v, count: 4)) }
         func u16(_ x: UInt16) { var v = x.littleEndian; d.append(Data(bytes: &v, count: 2)) }
