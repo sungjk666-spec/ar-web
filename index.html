@@ -230,7 +230,7 @@ function snowify(m){
         #endif`);
     sh.fragmentShader = NOISE + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       float sn = vn(vWP * 22.0) * 0.6 + vn(vWP * 61.0) * 0.4;
-      float cover = smoothstep(0.35, 0.8, vWN.y + (sn - 0.5) * 0.35) * uSnow;
+      float cover = smoothstep(0.55, 0.95, vWN.y + (sn - 0.5) * 0.35) * uSnow;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 1.0), cover);`);
   };
   m.customProgramCacheKey = () => 'snow';
@@ -926,7 +926,7 @@ const scenes = [
     addObj(woodSign('Merry Christmas'), at(-1.35, -2.9), {drop:.2});
     const st = makeText('圣诞快乐', 'snow'); addObj(st.o, at(0, -1.55), st.opt);
     addObj(Make.wreath(), at(0, 2.2)); const b = makeText('回头看看也有惊喜', 'neon'); addObj(b.o, V(0, FL.y + 1.25, 2.4).applyAxisAngle(V(0,1,0), yaw()), b.opt);
-    U.uSnow.value = Math.max(U.uSnow.value, .15); setSnow(true);
+    setSnow(true);
   }],
   ['平安夜', () => {
     addObj(Make.sled(), at(0, -2.3), {drop:.3});
